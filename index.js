@@ -1,10 +1,7 @@
 /**
  * Automatic checks + WhatsApp report sender.
- *
- *   node index.js login  -> one-time QR login  (runs via the "WhatsApp Login" GitHub workflow)
- *   node index.js check  -> run your checks and send a WhatsApp report (runs on schedule)
- *
- * Edit config.js to change the target number and your checks.
+ *   node index.js login  -> one-time QR login  (via the "WhatsApp Login" workflow)
+ *   node index.js check  -> run checks + send a WhatsApp report (on schedule)
  */
 import pino from 'pino';
 import {
@@ -12,10 +9,12 @@ import {
   useMultiFileAuthState,
   fetchLatestBaileysVersion,
 } from '@whiskeysockets/baileys';
-import QRCodeTerm from 'qrcode-terminal';
+import { createRequire } from 'node:module';
 import { TARGET_NUMBER, CHECKS } from './config.js';
 
-// Pretty logs so the QR code shows up readable in terminal AND GitHub Actions logs
+const require = createRequire(import.meta.url);
+const qrcode = require('qrcode-terminal');
+
 const logger = pino({
   level: process.env.LOG_LEVEL || 'info',
   transport: {
@@ -40,7 +39,7 @@ function waitForOpen(conn, ms = 30000) {
       () =>
         reject(
           new Error(
-            'Timed out connecting to WhatsApp. The session may be missing or expired - re-run the "WhatsApp Login" workflow and scan the QR again.',
+            'Timed out connecting to WhatsApp. Re-run the "WhatsApp Login" workflow and scan the QR again.',
           ),
         ),
       ms,
@@ -58,18 +57,20 @@ function waitForOpen(conn, ms = 30000) {
   });
 }
 
+function showQR(qr) {
+  console.log('\n========================================================');
+  console.log('  WHATSAPP LOGIN - scan this QR code');
+  console.log('  Phone: WhatsApp > Settings > Linked devices > Link a device');
+  console.log('========================================================');
+  qrcode.generate(qr, { small: true }, (q) => console.log(q));
+  console.log('\nWaiting for you to scan (up to 3 minutes)...');
+}
+
 async function login() {
   const conn = await openConnection();
   let paired = false;
   conn.ev.on('connection.update', ({ status, qr, lastDisconnect }) => {
-    if (qr) {
-      console.log('\n========================================================');
-      console.log('  WHATSAPP LOGIN - scan this QR code');
-      console.log('  Phone: WhatsApp > Settings > Linked devices > Link a device');
-      console.log('========================================================');
-      QRCodeTerm.print(qr, { small: true, terminal: process.stdout });
-      console.log('\nWaiting for you to scan (up to 3 minutes)...');
-    }
+    if (qr) showQR(qr);
     if (status === 'open') {
       paired = true;
       console.log('LINKED SUCCESSFULLY. Saving session...');
@@ -99,7 +100,6 @@ async function runChecks() {
       results.push({ name: check.name, ok: false, detail: e.message || 'error' });
     }
   }
-
   const down = results.filter((r) => !r.ok);
   const lines = [
     '=== Automatic check report ===',
