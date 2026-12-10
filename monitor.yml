@@ -1,0 +1,28 @@
+# Place this file in your repo at:  .github/workflows/monitor.yml
+name: Auto checks + WhatsApp report
+on:
+  schedule:
+    # Daily at 09:00 UTC. Change this line for other times:
+    #   every 15 minutes:  - cron: '*/15 * * * *'
+    #   every hour:        - cron: '0 * * * *'
+    #   09:00 daily:       - cron: '0 9 * * *'
+    # Note: GitHub cron times are UTC, and runs can start up to ~5-10 min late on the free plan.
+    - cron: '0 9 * * *'
+  workflow_dispatch: # also lets you click "Run workflow" to test manually
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Restore WhatsApp session
+        uses: actions/cache/restore@v4
+        with:
+          path: .whatsmeow
+          key: whatsmeow-session
+      - name: Run checks and send report
+        run: node index.js check

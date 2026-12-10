@@ -1,0 +1,21 @@
+# Place this file in your repo at:  .github/workflows/login.yml
+name: WhatsApp Login (run once)
+on:
+  workflow_dispatch:
+
+jobs:
+  login:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Show QR and save session
+        run: node index.js login
+      - name: Save WhatsApp session
+        uses: actions/cache/save@v4
+        with:
+          path: .whatsmeow
+          key: whatsmeow-session
