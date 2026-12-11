@@ -2,18 +2,17 @@
  * Automatic checks + WhatsApp report sender.
  *   node index.js login  -> one-time QR login  (via the "WhatsApp Login" workflow)
  *   node index.js check  -> run checks + send a WhatsApp report (on schedule)
+ *
+ * Uses the `qrcode` package (reliable terminal QR output).
  */
 import pino from 'pino';
+import QRCode from 'qrcode';
 import {
   default as makeWASocket,
   useMultiFileAuthState,
   fetchLatestBaileysVersion,
 } from '@whiskeysockets/baileys';
-import { createRequire } from 'node:module';
 import { TARGET_NUMBER, CHECKS } from './config.js';
-
-const require = createRequire(import.meta.url);
-const qrcode = require('qrcode-terminal');
 
 const logger = pino({
   level: process.env.LOG_LEVEL || 'info',
@@ -57,12 +56,18 @@ function waitForOpen(conn, ms = 30000) {
   });
 }
 
-function showQR(qr) {
+async function showQR(qr) {
   console.log('\n========================================================');
   console.log('  WHATSAPP LOGIN - scan this QR code');
   console.log('  Phone: WhatsApp > Settings > Linked devices > Link a device');
   console.log('========================================================');
-  qrcode.generate(qr, { small: true }, (q) => console.log(q));
+  try {
+    const qrText = await QRCode.toString(qr, { type: 'terminal', small: true });
+    console.log(qrText);
+  } catch (e) {
+    console.log('Could not render QR to terminal:', e.message);
+    console.log('QR string to scan manually:', qr);
+  }
   console.log('\nWaiting for you to scan (up to 3 minutes)...');
 }
 
