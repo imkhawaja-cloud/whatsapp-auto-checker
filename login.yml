@@ -1,4 +1,4 @@
-# One-time setup: connect your phone via QR code
+# One-time setup: pair your phone via 12-digit code (no QR scanning needed)
 name: WhatsApp Login (run once)
 on:
   workflow_dispatch:
@@ -12,22 +12,11 @@ jobs:
         with:
           node-version: 22
       - run: npm install
-
-      - name: Show QR and save session
+      - name: Generate pairing code and wait for you to enter it
         run: node index.js login
-
       - name: Save WhatsApp session
         if: success()
         uses: actions/cache/save@v4
         with:
           path: .whatsmeow
           key: whatsmeow-session
-
-      # Upload QR image so you can download it and scan more easily
-      - name: Upload QR image for scanning
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: qr-code
-          path: qr-session.png
-          retention-days: 1
