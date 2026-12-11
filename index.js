@@ -56,34 +56,36 @@ function waitForOpen(conn, ms = 30000) {
 
 async function showQR(qr) {
   console.log('\n');
-  console.log('╔══════════════════════════════════════════════════╗');
-  console.log('║   WHATSAPP LOGIN - SCAN THIS QR CODE NOW      ║');
-  console.log('║   Phone: Settings > Linked devices > Link device  ║');
-  console.log('║   ZOOM IN ON YOUR BROWSER TO MAKE IT BIGGER  ║');
-  console.log('╚══════════════════════════════════════════════════╝');
-  console.log('\n');
+  console.log('==========================================');
+  console.log('  *** SCAN THIS QR CODE NOW ***');
+  console.log('  WhatsApp > Settings > Linked devices > Link a device');
+  console.log('==========================================');
+  console.log('');
+
+  // Generate QR as PNG file (for artifact download) AND print to terminal
   try {
-    // small: false = LARGER QR code, much easier to scan from a screen
-    const qrText = await QRCode.toString(qr, {
-      type: 'terminal',
-      small: false,
-      margin: 2,
-      terms: {
-        modules: { dark: ' █ ' },
-        empty: '   ',
-      },
-    });
-    console.log(qrText);
+    // Save as PNG so it can be downloaded as an artifact
+    await QRCode.toFile('./qr-session.png', qr, { width: 512, margin: 2 });
+    console.log('QR image saved to ./qr-session.png');
   } catch (e) {
-    // Fallback: even simpler rendering
+    // ignore file errors
+  }
+
+  try {
+    // Terminal QR (this is what worked in run #2 - keep it simple)
     const qrText = await QRCode.toString(qr, { type: 'terminal', small: true });
     console.log(qrText);
+  } catch (e) {
+    console.log('Could not render terminal QR:', e.message);
   }
-  console.log('\n');
-  console.log('══════════════════════════════════════════════════');
-  console.log('  Waiting for you to scan (up to 3 minutes)...');
-  console.log('  ZOOM YOUR BROWSER IN (Ctrl + scroll) for a bigger QR');
-  console.log('══════════════════════════════════════════════════\n');
+
+  console.log('');
+  console.log('==========================================');
+  console.log('  *** SCANNING TIP ***');
+  console.log('  1. Zoom your browser IN (Ctrl + scroll up) to enlarge');
+  console.log('  2. Point your phone camera at the screen');
+  console.log('  3. You have 10 minutes - take your time');
+  console.log('==========================================\n');
 }
 
 async function login() {
@@ -101,13 +103,22 @@ async function login() {
       }
     }
   });
-  for (let i = 0; i < 90 && !paired; i++) await new Promise((r) => setTimeout(r, 2000));
+
+  // 10-minute window: 300 x 2 seconds = 600 seconds
+  console.log('Waiting up to 10 minutes for you to scan the QR...');
+  for (let i = 0; i < 300 && !paired; i++) {
+    if (i % 30 === 0 && i > 0) {
+      console.log(`... still waiting, ${i * 2}s elapsed (${Math.ceil((300 - i) * 2 / 60)} min remaining)`);
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+
   if (!paired) {
-    console.log('LOGIN TIMED OUT - the QR was not scanned in time. Run this workflow again and scan it.');
+    console.log('LOGIN TIMED OUT after 10 minutes. Run this workflow again and scan the QR.');
     process.exit(1);
   }
   conn.end();
-  console.log('LOGIN SAVED OK. You can close this run.');
+  console.log('LOGIN SAVED OK.');
 }
 
 async function runChecks() {
