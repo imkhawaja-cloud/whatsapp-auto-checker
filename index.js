@@ -2,8 +2,6 @@
  * Automatic checks + WhatsApp report sender.
  *   node index.js login  -> one-time QR login  (via the "WhatsApp Login" workflow)
  *   node index.js check  -> run checks + send a WhatsApp report (on schedule)
- *
- * Uses the `qrcode` package (reliable terminal QR output).
  */
 import pino from 'pino';
 import QRCode from 'qrcode';
@@ -57,18 +55,35 @@ function waitForOpen(conn, ms = 30000) {
 }
 
 async function showQR(qr) {
-  console.log('\n========================================================');
-  console.log('  WHATSAPP LOGIN - scan this QR code');
-  console.log('  Phone: WhatsApp > Settings > Linked devices > Link a device');
-  console.log('========================================================');
+  console.log('\n');
+  console.log('╔══════════════════════════════════════════════════╗');
+  console.log('║   WHATSAPP LOGIN - SCAN THIS QR CODE NOW      ║');
+  console.log('║   Phone: Settings > Linked devices > Link device  ║');
+  console.log('║   ZOOM IN ON YOUR BROWSER TO MAKE IT BIGGER  ║');
+  console.log('╚══════════════════════════════════════════════════╝');
+  console.log('\n');
   try {
-    const qrText = await QRCode.toString(qr, { type: 'terminal', small: true });
+    // small: false = LARGER QR code, much easier to scan from a screen
+    const qrText = await QRCode.toString(qr, {
+      type: 'terminal',
+      small: false,
+      margin: 2,
+      terms: {
+        modules: { dark: ' █ ' },
+        empty: '   ',
+      },
+    });
     console.log(qrText);
   } catch (e) {
-    console.log('Could not render QR to terminal:', e.message);
-    console.log('QR string to scan manually:', qr);
+    // Fallback: even simpler rendering
+    const qrText = await QRCode.toString(qr, { type: 'terminal', small: true });
+    console.log(qrText);
   }
-  console.log('\nWaiting for you to scan (up to 3 minutes)...');
+  console.log('\n');
+  console.log('══════════════════════════════════════════════════');
+  console.log('  Waiting for you to scan (up to 3 minutes)...');
+  console.log('  ZOOM YOUR BROWSER IN (Ctrl + scroll) for a bigger QR');
+  console.log('══════════════════════════════════════════════════\n');
 }
 
 async function login() {
