@@ -1,13 +1,14 @@
 /**
  * Automatic checks + WhatsApp report sender.
- *   node index.js login  -> one-time pairing-code login  (via the "WhatsApp Login" workflow)
+ *   node index.js login  -> one-time QR login  (via the "WhatsApp Login" workflow)
  *   node index.js check  -> run checks + send a WhatsApp report (on schedule)
  *
- * Login uses a 12-digit PAIRING CODE (no QR scanning needed).
- * On your phone: WhatsApp > Settings > Linked devices > Link a device
- *   > "Link without scanning QR code" > enter your number > enter the 12-digit code
+ * Login prints a REAL scannable QR (rendered with the `qrcode` package).
+ * If GitHub's dark log makes it hard to scan, COPY the QR block into
+ * Notepad (white background) and scan from there.
  */
 import pino from 'pino';
+import QRCode from 'qrcode';
 import {
   default as makeWASocket,
   useMultiFileAuthState,
@@ -24,7 +25,6 @@ const logger = pino({
 });
 
 const targetJid = () => `${TARGET_NUMBER.replace(/[^\d]/g, '')}@s.whatsapp.net`;
-const phoneDigits = TARGET_NUMBER.replace(/[^\d]/g, ''); // '923008455470'
 
 async function openConnection() {
   const { state, saveCreds } = await useMultiFileAuthState('./.whatsmeow');
@@ -34,17 +34,9 @@ async function openConnection() {
   return conn;
 }
 
-function waitForOpen(conn, ms = 600000) {
+function waitForOpen(conn, ms = 60000) {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(
-      () =>
-        reject(
-          new Error(
-            'Timed out connecting to WhatsApp. The session may be missing or expired - re-run the login workflow.',
-          ),
-        ),
-      ms,
-    );
+    const timer = setTimeout(() => reject(new Error('Timed out. Re-run the login workflow.')), ms);
     conn.ev.on('connection.update', ({ status }) => {
       if (status === 'open') {
         clearTimeout(timer);
@@ -58,11 +50,29 @@ function waitForOpen(conn, ms = 600000) {
   });
 }
 
+async function printQR(qr) {
+  console.log('\n\n==========================================================');
+  console.log('   *** SCAN THIS QR CODE NOW ***');
+  console.log('   HOW TO SCAN:');
+  console.log('   1. In GitHub, select the QR block below and press Ctrl+C');
+  console.log('   2. Open Notepad, press Ctrl+V (white background = easy scan)');
+  console.log('   3. Zoom Notepad big, point your phone camera at it');
+  console.log('   Phone: WhatsApp > Settings > Linked devices > Link a device');
+  console.log('==========================================================\n');
+  try {
+    const qrText = await QRCode.toString(qr, { type: 'terminal', small: false, margin: 2 });
+    console.log(qrText);
+  } catch (e) {
+    console.log('Could not render QR to terminal:', e.message);
+  }
+  console.log('*** The QR refreshes ~every 60s - grab a FRESH block and scan quickly ***\n');
+}
+
 async function login() {
   const conn = await openConnection();
   let paired = false;
-
-  conn.ev.on('connection.update', ({ status, lastDisconnect }) => {
+  conn.ev.on('connection.update', ({ status, qr, lastDisconnect }) => {
+    if (qr) printQR(qr);
     if (status === 'open') {
       paired = true;
       console.log('\n*** LINKED SUCCESSFULLY. Saving session... ***');
@@ -74,60 +84,20 @@ async function login() {
     }
   });
 
-  // --- Generate the 12-digit pairing code ---
-  console.log('\n');
-  console.log('  Generating pairing code...');
-  let code;
-  try {
-    code = await conn.generatePairingCode(phoneDigits);
-  } catch (e) {
-    console.error('Could not generate pairing code:', e.message);
-    console.log('Falling back to QR code (scroll down in the log to find it).');
-  }
-
-  if (code) {
-    const padded = code.padEnd(44, ' ');
-    console.log('\n');
-    console.log('  ==============================================');
-    console.log('  ***  ENTER THIS CODE ON YOUR PHONE  ***');
-    console.log('  ==============================================');
-    console.log('  ');
-    console.log(`  ${padded}`);
-    console.log('  ');
-    console.log('  Steps on your phone:');
-    console.log('  1. WhatsApp > Settings > Linked devices');
-    console.log('  2. Tap "Link a device"');
-    console.log('  3. Tap "Link without scanning QR code"');
-    console.log('  4. Enter your phone number: 92 300 8455470');
-    console.log('  5. Enter the 12-digit code shown above');
-    console.log('  ==============================================');
-    console.log('  ');
-    console.log('  Waiting up to 10 minutes for you to enter the code...');
-  } else {
-    // Fallback: print QR if pairing code failed
-    console.log('  (QR fallback active - watch for QR in the log)');
-    conn.ev.on('connection.update', ({ qr }) => {
-      if (qr) {
-        console.log('\n*** QR CODE (copy the █ blocks into Notepad for a white background) ***');
-        console.log(qr);
-      }
-    });
-  }
-
-  // 10-minute wait: 300 x 2s
+  console.log('Waiting up to 10 minutes for you to scan...');
   for (let i = 0; i < 300 && !paired; i++) {
-    if (i % 30 === 0 && i > 0) {
-      console.log(`  ... still waiting, ${i * 2}s elapsed (${Math.ceil((300 - i) * 2 / 60)} min left)`);
+    if (i % 60 === 0 && i > 0) {
+      console.log(`... ${Math.floor((i * 2) / 60)} min elapsed, ${Math.ceil(((300 - i) * 2) / 60)} min left`);
     }
     await new Promise((r) => setTimeout(r, 2000));
   }
 
   if (!paired) {
-    console.log('\nLOGIN TIMED OUT after 10 minutes. Run this workflow again and enter the code.');
+    console.log('LOGIN TIMED OUT. Run again and scan a fresh QR.');
     process.exit(1);
   }
   conn.end();
-  console.log('\nLOGIN SAVED OK. You can close this run.');
+  console.log('LOGIN SAVED OK.');
 }
 
 async function runChecks() {
@@ -162,7 +132,7 @@ async function send(message) {
       process.exit(2);
     }
   });
-  await waitForOpen(conn, 60000);
+  await waitForOpen(conn);
   await conn.sendMessage(targetJid(), { text: message });
   console.log('WHATSAPP REPORT SENT to', TARGET_NUMBER);
   conn.end();
