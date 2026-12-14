@@ -3,13 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "login": "node index.js login",
-    "check": "node index.js check"
-  },
-  "dependencies": {
-    "@whiskeysockets/baileys": "^6.7.0",
-    "pino": "^9.0.0",
-    "pino-pretty": "^11.0.0",
-    "qrcode": "^1.5.3"
+    "check": "node index.js"
   }
 }
