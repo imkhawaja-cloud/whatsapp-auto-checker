@@ -1,10 +1,8 @@
 name: Auto checks + WhatsApp report
 on:
   schedule:
-    # Daily at 09:00 UTC = 14:00 Pakistan time
     - cron: '0 9 * * *'
-  workflow_dispatch: # also lets you click "Run workflow" to test manually
-
+  workflow_dispatch:
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -13,11 +11,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
-      - name: Restore WhatsApp session
-        uses: actions/cache/restore@v4
-        with:
-          path: .whatsmeow
-          key: whatsmeow-session
       - name: Run checks and send report
-        run: node index.js check
+        run: node index.js
+        env:
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+          META_PHONE_NUMBER_ID: ${{ secrets.META_PHONE_NUMBER_ID }}
