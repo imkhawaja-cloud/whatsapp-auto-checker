@@ -43,11 +43,15 @@ async function sendWhatsApp(message, phoneId, token) {
     },
   );
   const data = await res.json();
-  if (data.messages && data.messages.length > 0) {
-    console.log('REPORT SENT to', TARGET_NUMBER, '(via Meta WhatsApp Cloud API, free)');
+  // Print EVERYTHING Meta returned so we can see the real status
+  console.log('Meta API full response:', JSON.stringify(data, null, 2));
+
+  const m = data.messages && data.messages[0];
+  if (m && m.id) {
+    console.log('Meta accepted the message (id: ' + m.id + '). It will arrive within a minute.');
     return true;
   }
-  console.error('Meta API error:', JSON.stringify(data));
+  console.error('Meta REJECTED the message. See full response above.');
   return false;
 }
 
