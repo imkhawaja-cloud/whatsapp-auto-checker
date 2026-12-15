@@ -24,6 +24,25 @@ async function runChecks() {
   return { message: lines.join('\n').slice(0, 500), failed: down.length > 0 };
 }
 
+async function getAppToken(appId, appSecret) {
+  const res = await fetch(
+    `https://graph.facebook.com/v23.0/oauth/access_token`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: appId,
+        client_secret: appSecret,
+        grant_type: 'client_credentials',
+      }),
+    },
+  );
+  const data = await res.json();
+  if (data.error) throw new Error('Token error: ' + JSON.stringify(data.error));
+  if (!data.access_token) throw new Error('No token in response: ' + JSON.stringify(data));
+  return data.access_token;
+}
+
 async function sendWhatsApp(message, phoneId, token) {
   const to = TARGET_NUMBER.replace(/[^\d]/g, '');
   const res = await fetch(
@@ -43,23 +62,20 @@ async function sendWhatsApp(message, phoneId, token) {
     },
   );
   const data = await res.json();
-  // Print EVERYTHING Meta returned so we can see the real status
-  console.log('Meta API full response:', JSON.stringify(data, null, 2));
-
-  const m = data.messages && data.messages[0];
-  if (m && m.id) {
-    console.log('Meta accepted the message (id: ' + m.id + '). It will arrive within a minute.');
+  if (data.messages && data.messages[0] && data.messages[0].id) {
+    console.log('REPORT SENT to ' + TARGET_NUMBER + ' (wamid: ' + data.messages[0].id + ')');
     return true;
   }
-  console.error('Meta REJECTED the message. See full response above.');
+  console.error('Meta API response:', JSON.stringify(data, null, 2));
   return false;
 }
 
 (async () => {
   const phoneId = process.env.META_PHONE_NUMBER_ID;
-  const token = process.env.META_ACCESS_TOKEN;
-  if (!phoneId || !token) {
-    console.error('Missing META_ACCESS_TOKEN or META_PHONE_NUMBER_ID secrets.');
+  const appId = process.env.META_APP_ID;
+  const appSecret = process.env.META_APP_SECRET;
+  if (!phoneId || !appId || !appSecret) {
+    console.error('Missing META_APP_ID, META_APP_SECRET, or META_PHONE_NUMBER_ID.');
     process.exit(2);
   }
 
@@ -74,5 +90,7 @@ async function sendWhatsApp(message, phoneId, token) {
     process.exit(0);
   }
 
+  const token = await getAppToken(appId, appSecret);
+  console.log('Generated fresh app token.');
   await sendWhatsApp(message, phoneId, token);
 })();
